@@ -70,6 +70,10 @@ You place every bid and buyout yourself, one click at a time. It's not a bot and
 
 The same download works on WoW Forever, which has the new auction house. Only items with a bid can be bid on: sellers there often list for buyout only. After a scan CheapBids looks up each cheap lot on the server in the background, so a lot it hasn't found yet needs a second click.
 
+## CB Hunt (WoW Forever only)
+
+A second tab for catching cheap listings of one item, such as cloth or ore. Drag the item in or search for it by name, set your top price per unit and how many to take per purchase, then press `start`. The list refreshes about 90 times a minute (Blizzard allows 100 searches), and rows at or below your price turn green. You press `buy` yourself. One click is one purchase, never above your price.
+
 ## What it does
 
 - Scans the whole auction house in one pass without freezing the game. The server only allows a full scan about every 15 minutes.

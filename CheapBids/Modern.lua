@@ -124,10 +124,12 @@ local SORTS = { { sortOrder = Enum and Enum.AuctionHouseSortOrder and Enum.Aucti
 
 function M.Bind(t) api = t end
 
+-- true only when the client already knows the item is a commodity (nil info = not yet known).
+-- (GetItemCommodityStatus takes an ItemLocation, not an itemID, so it cannot be used here.)
 local function IsCommodity(id)
-    if not (CAH.GetItemCommodityStatus and Enum and Enum.ItemCommodityStatus) then return false end
-    local ok, st = pcall(CAH.GetItemCommodityStatus, id)
-    return ok and st == Enum.ItemCommodityStatus.Commodity
+    if not CAH.GetItemKeyInfo then return false end
+    local ok, info = pcall(CAH.GetItemKeyInfo, CAH.MakeItemKey(id))
+    return (ok and info and info.isCommodity) and true or false
 end
 
 local function Enqueue(id, front)
@@ -209,7 +211,7 @@ local function Pump()
         local id = searching.id; searching = nil
         Enqueue(id)                    -- no answer: retry later
     end
-    SendNext()
+    if not M.paused then SendNext() end      -- the Hunt tab needs the search limit while it watches
     C_Timer.After(0.2, Pump)
 end
 
@@ -281,12 +283,12 @@ function M.IsBidError(msg)
     return BID_ERRORS[msg] and true or false
 end
 
--- ---- auction house tab -------------------------------------------------------
--- A tab button next to Blizzard's own tabs. Showing our panel switches the frame to
--- an empty display mode (Blizzard's panels hide); any Blizzard tab click calls
--- SetDisplayMode again, which our post-hook uses to hide the panel.
+-- ---- auction house tabs ------------------------------------------------------
+-- Tab buttons next to Blizzard's own tabs. Showing one of our panels switches the
+-- frame to an empty display mode (Blizzard's panels hide); any Blizzard tab click
+-- calls SetDisplayMode again, which our post-hook uses to hide our panels.
 local ownMode = false
-function M.HideOthers()
+function M.HideOthers(title)
     local f = AuctionHouseFrame
     if not f then return end
     if f.SetDisplayMode then
@@ -303,24 +305,29 @@ function M.HideOthers()
             if not (nm and (nm:find("^AuctionHouseFrame") or nm:find("^CheapBids"))) then pcall(c.Hide, c) end
         end
     end
-    if f.SetTitle then pcall(f.SetTitle, f, "CheapBids") end
+    if f.SetTitle then pcall(f.SetTitle, f, title or "CheapBids") end
 end
 
-function M.CreateTab(content, onShow, onHide)
+local ourTabs = {}                    -- { tab, onHide, mark }
+local modeHooked = false
+
+function M.AddTab(name, label, onShow, onHide)
     local f = AuctionHouseFrame
     if not f then return nil end
     local tabs = f.Tabs or {}
     local last = tabs[#tabs]          -- BEFORE creating ours: the tab template adds itself to f.Tabs
-    local ok, tab = pcall(CreateFrame, "Button", "CheapBidsAHTab", f, "AuctionHouseFrameDisplayModeTabTemplate")
+    local ok, tab = pcall(CreateFrame, "Button", name, f, "AuctionHouseFrameDisplayModeTabTemplate")
     if not ok or not tab then
-        tab = CreateFrame("Button", "CheapBidsAHTab", f, "UIPanelButtonTemplate")
+        tab = CreateFrame("Button", name, f, "UIPanelButtonTemplate")
         tab:SetSize(96, 22)
     end
-    tab:SetText("CheapBids")
+    tab:SetText(label)
+    if ourTabs[#ourTabs] then last = ourTabs[#ourTabs].tab end
     if last and last ~= tab then tab:SetPoint("LEFT", last, "RIGHT", 3, 0)
     else tab:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 20, 2) end
     if PanelTemplates_TabResize then pcall(PanelTemplates_TabResize, tab, 0) end
-    local function Mark(selected)
+    local entry = { tab = tab, onHide = onHide }
+    function entry.mark(selected)
         if selected then
             for _, t in ipairs(tabs) do if PanelTemplates_DeselectTab then pcall(PanelTemplates_DeselectTab, t) end end
             if PanelTemplates_SelectTab then pcall(PanelTemplates_SelectTab, tab) end
@@ -328,20 +335,30 @@ function M.CreateTab(content, onShow, onHide)
             pcall(PanelTemplates_DeselectTab, tab)
         end
     end
+    ourTabs[#ourTabs + 1] = entry
     tab:SetScript("OnClick", function()
         if PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT.IG_CHARACTER_INFO_TAB) end
+        for _, other in ipairs(ourTabs) do
+            if other ~= entry then other.onHide(); other.mark(false) end
+        end
         onShow()                       -- switches Blizzard's panels off first (HideOthers)
-        Mark(true)
+        entry.mark(true)
     end)
-    if f.SetDisplayMode then
+    if f.SetDisplayMode and not modeHooked then
+        modeHooked = true
         hooksecurefunc(f, "SetDisplayMode", function()
             if ownMode then return end
-            Mark(false)
-            onHide()
+            for _, e in ipairs(ourTabs) do e.mark(false); e.onHide() end
         end)
     end
-    Mark(false)
-    return 1
+    entry.mark(false)
+    return #ourTabs
+end
+
+function M.CreateTab(_, onShow, onHide)
+    local id = M.AddTab("CheapBidsAHTab", "CheapBids", onShow, onHide)
+    if id and M.AfterMainTab then M.AfterMainTab() end     -- the Hunt tab
+    return id
 end
 
 -- ---- events -----------------------------------------------------------------

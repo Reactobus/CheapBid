@@ -38,6 +38,19 @@ Other buttons:
 - `dis. loot` lists lots worth buying out and disenchanting (needs the Disenchant module).
   `Dis. profit` is what is left after the 5% auction house cut and the buyout.
 
+## CB Hunt (WoW Forever only)
+
+For catching underpriced listings of one item:
+
+1. Open the **CB Hunt** tab. Drag the item onto the square, or type its name and press `find`.
+2. Set the most you will pay for one, and the most you want to buy in one click.
+3. Press `start`. The list refreshes by itself; rows at or below your price turn green.
+4. `buy` lights up when there is something at your price; the line under it says what a click buys.
+   One click buys once, and never above your price.
+
+Nothing is bought without a click: the game requires one, and CheapBids is not a bot.
+To use a key instead of the mouse, bind a macro with `/click CheapBidsHuntBuy`.
+
 Slash commands: `/cb` opens the tab, `/cbde` toggles the disenchant tooltip, `/cbpr` the
 prospecting tooltip, `/cbrowse` the compact Browse tab. A bid hotkey and all options are
 in the game settings (Key Bindings, and Interface -> AddOns -> CheapBids).

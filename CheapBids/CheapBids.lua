@@ -553,7 +553,7 @@ local function ApplyDisLoot(auto)
     if sb then sb:SetValue(0) end
     UpdateTable()
     if statusFS then statusFS:SetText(string.format(
-        "Dis. loot: %d profitable of %d (after the 5% auction cut).", #cheapItems, #scanCache)) end
+        "Dis. loot: %d profitable of %d (after the 5%% auction cut).", #cheapItems, #scanCache)) end
     if not auto then
         for _, delay in ipairs({ 0.5, 1.5, 3.0, 5.0 }) do
             C_Timer.After(delay, function()
@@ -2578,6 +2578,8 @@ if CheapBidsTest then
         elseif k == "sortKey" then sortKey = v
         elseif k == "sortAsc" then sortAsc = v
         elseif k == "isScanning" then isScanning = v
+        elseif k == "statusFS" then statusFS = v
+        elseif k == "actFS" then actFS = v
         else error("CheapBidsTest.set: unknown key " .. tostring(k)) end
     end
     CheapBidsTest.get = function(k)

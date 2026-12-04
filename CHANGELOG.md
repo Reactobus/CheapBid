@@ -1,3 +1,14 @@
+# v2.3.0
+
+WoW Forever only:
+
+- New CB Hunt tab. Pick an item, set the most you'll pay for one and press `start`. The tab keeps re-reading that item's auctions and plays a sound when something is at or below your price. One click on `buy` checks the price and buys. If the price has gone up, nothing is bought.
+- Commodities are now recognised when the addon looks up lots to bid on.
+
+# v2.2.1
+
+- Fixed a Lua error when pressing `dis. loot`.
+
 # v2.2.0
 
 - `dis. loot` now subtracts the 5% auction house cut from the profit. Lots whose margin the cut eats are no longer listed, and buying them goes through the usual price protection.

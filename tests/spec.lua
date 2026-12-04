@@ -16,6 +16,15 @@ end
 local OUTBID_FILTER = { bidMin = 1, bidMax = 99, buyMin = nil, buyMax = nil,
                         quality = nil, times = { [1] = true, [2] = true, [3] = true, [4] = true } }
 
+-- The status lines only exist once the UI is built. Stand-ins make every message really
+-- get formatted in the tests (the paths that skipped it hid ERR-0009).
+local function textLine()
+    return setmetatable({ SetText = function(self, t) self.text = t end },
+                        { __index = function() return function() end end })
+end
+local statusLine = textLine()
+set("statusFS", statusLine); set("actFS", textLine())
+
 -- helper: build a bidder list and (re)read it into myBids
 local function setBidder(list) MOCK.auctions.bidder = list end
 local function lot(name, id, high, tl, owner)
@@ -416,8 +425,9 @@ set("scanCache", {
     win3,
     { name = "nobuy", itemID = 800, cnt = 1, bid = 10, buyout = 0,   timeLeft = 4 },
 })
-fn.ApplyDisLoot(true)                              -- auto = no convergence timers
+fn.ApplyDisLoot()                                  -- the button's path (not an auto re-apply)
 local dl = fn.ActiveList()
+eq(statusLine.text, "Dis. loot: 3 profitable of 7 (after the 5% auction cut).", "disloot: status line")
 eq(#dl, 3, "disloot: only profitable lots listed")
 eq(dl[1].name, "win",  "disloot: biggest profit on top")
 eq(dl[2].name, "win3", "disloot: middle profit second")

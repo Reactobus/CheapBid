@@ -33,7 +33,16 @@ MOCKM = {
     queryBidsCalls = 0,
     copper = true,            -- SupportsCopperValues()
     throttleReady = true,     -- IsThrottledMessageSystemReady()
-    commodity = {},           -- [itemID] = true -> Enum.ItemCommodityStatus.Commodity
+    commodity = {},           -- [itemID] = true -> ItemKeyInfo.isCommodity
+    names = {},               -- [itemID] = name for GetItemKeyInfo
+    commodityResults = {},    -- [itemID] = { { unitPrice, quantity, numOwnerItems }, ... }
+    refreshes = {},           -- Refresh*SearchResults calls
+    starts = {},              -- StartCommoditiesPurchase calls
+    confirms = {},            -- ConfirmCommoditiesPurchase calls
+    cancels = 0,
+    browses = {},             -- SendBrowseQuery calls
+    browseResults = {},
+    money = 10000000,
     quality = {},             -- [itemID] = quality for C_Item.GetItemInfo
     displayModes = {},        -- AuctionHouseFrame:SetDisplayMode calls
     playerGUID = "Player-4711-00000001",
@@ -169,11 +178,29 @@ C_AuctionHouse = {
     GetBids = function() return MOCKM.bids end,
     QueryBids = function() MOCKM.queryBidsCalls = MOCKM.queryBidsCalls + 1 end,
     SupportsCopperValues = function() return MOCKM.copper end,
-    GetItemCommodityStatus = function(id)
-        if MOCKM.commodity[id] then return Enum.ItemCommodityStatus.Commodity end
-        return Enum.ItemCommodityStatus.Item
+    -- (the real GetItemCommodityStatus takes an ItemLocation, so it is deliberately not mocked)
+    GetItemKeyInfo = function(key)
+        local id = KeyID(key)
+        return { itemID = id, itemName = MOCKM.names[id] or ("Item" .. tostring(id)),
+                 isCommodity = MOCKM.commodity[id] and true or false }
     end,
+
+    -- Hunt tab: commodity search + purchase, refresh, name search
+    GetNumCommoditySearchResults = function(id) return #(MOCKM.commodityResults[id] or {}) end,
+    GetCommoditySearchResultInfo = function(id, i) return (MOCKM.commodityResults[id] or {})[i] end,
+    HasSearchResults = function(key) return MOCKM.delivered[KeyID(key)] ~= nil end,
+    RefreshCommoditySearchResults = function(id) MOCKM.refreshes[#MOCKM.refreshes + 1] = id end,
+    RefreshItemSearchResults = function(key) MOCKM.refreshes[#MOCKM.refreshes + 1] = KeyID(key) end,
+    StartCommoditiesPurchase = function(id, qty, unit) MOCKM.starts[#MOCKM.starts + 1] = { id = id, qty = qty, unit = unit } end,
+    ConfirmCommoditiesPurchase = function(id, qty) MOCKM.confirms[#MOCKM.confirms + 1] = { id = id, qty = qty } end,
+    CancelCommoditiesPurchase = function() MOCKM.cancels = MOCKM.cancels + 1 end,
+    SendBrowseQuery = function(q) MOCKM.browses[#MOCKM.browses + 1] = q end,
+    GetBrowseResults = function() return MOCKM.browseResults end,
 }
+
+function GetMoney() return MOCKM.money end
+function GetCursorInfo() local c = MOCKM.cursor; if c then return c[1], c[2] end end
+function ClearCursor() MOCKM.cursor = nil end
 
 -- ---- recording frames -----------------------------------------------------------
 local function noop() end
