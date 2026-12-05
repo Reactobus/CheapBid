@@ -106,7 +106,7 @@ eq(buyButton:IsEnabled(), false, "watch: disabled while nothing is at our price"
 answer()
 ok(H.deal and H.deal.qty == 200, "watch: deal found")
 eq(buyButton:IsEnabled(), true, "watch: enabled once there is a deal")
-ok(MOCKM.saw("Buy 200 for"), "watch: the line under the buttons says what a click buys")
+ok(MOCKM.saw("Buy 200 x Item14047 for"), "watch: the line under the buttons says what a click buys")
 fire("COMMODITY_SEARCH_RESULTS_ADDED", CLOTH)
 local sent = #MOCKM.searches + #MOCKM.refreshes
 local times, seen = {}, sent
@@ -222,7 +222,7 @@ H.SetItem(GEAR)
 eq(H.MaxPrice(), 0, "switch: the price of another item is NOT carried over")
 H.SetItem(CLOTH)
 eq(H.MaxPrice(), 500, "switch: each item remembers its own price")
-H.SetItem(GEAR); H.SetMaxPrice(20000)
+H.SetItem(GEAR); H.SetMaxPrice(20000); H.Remove(CLOTH)
 local function lot(aid, buyout, mine)
     return { auctionID = aid, quantity = 1, buyoutAmount = buyout, containsOwnerItem = mine or false }
 end
@@ -255,7 +255,7 @@ H.SetItem(H.matches[1].itemID)
 ok(H.ItemID() == CLOTH and H.matches == nil, "find: choosing a match sets the target")
 
 -- ===== the game refuses a call: said at once, and logged =====================
-H.SetItem(CLOTH); H.SetMaxPrice(500)
+H.SetItem(CLOTH); H.SetMaxPrice(500); H.Remove(GEAR)
 cloth({ 497, 50 })
 watchButton:Click(); answer(); advance(0.6)
 CheapBidsDB.huntLog = nil
@@ -269,6 +269,381 @@ ok(log:find("start item=14047", 1, true) and log:find("ADDON_ACTION_BLOCKED", 1,
 fire("ADDON_ACTION_BLOCKED", "SomeOtherAddon", "Foo()")
 ok(not status("Foo()"), "blocked: other addons' blocks are ignored when we are not buying")
 H.Stop()
+
+-- ===== gold kept in the bags ==================================================
+fire("AUCTION_HOUSE_SHOW")
+tab:Click()
+H.SetItem(CLOTH); H.SetMaxPrice(500); H.SetMaxQty(200)
+local money = MOCKM.money
+MOCKM.money = 100000
+eq(H.Reserve(), 0, "reserve: nothing kept by default")
+typed("CheapBidsHuntKeepGold", "9"); typed("CheapBidsHuntKeepSilver", "90"); typed("CheapBidsHuntKeepCopper", "")
+eq(H.Reserve(), 99000, "reserve: typed in the fields")
+eq(H.MaxPrice(), 500, "reserve: the price fields are separate")
+H.SetItem(GEAR)
+eq(H.Reserve(), 99000, "reserve: the same for every item")
+eq(_G.CheapBidsHuntKeepSilver:GetText(), "90", "reserve: shown again after switching")
+H.SetItem(CLOTH); H.Remove(GEAR)
+cloth({ 497, 198 })
+local function look() wait(1); answer(); advance(0.6) end
+watchButton:Click(); look()
+eq(H.deal and H.deal.qty, 2, "reserve: only what the money above it pays for")
+H.SetReserve(100000)
+eq(H.deal, nil, "reserve: changing it drops the old deal")
+look()
+eq(H.deal, nil, "reserve: nothing to spend, nothing offered")
+ok(string.find(H.OfferText(), "Cannot buy: you keep", 1, true), "reserve: says why: " .. H.OfferText())
+eq(buyButton:IsEnabled(), false, "reserve: button disabled")
+local n = buys()
+buyButton:Click()
+eq(buys(), n, "reserve: the click buys nothing")
+
+H.SetReserve(99000); look()
+MOCKM.money = 99500                                    -- money spent elsewhere after the offer
+n = buys(); buyButton:Click()
+eq(buys(), n, "reserve: checked again at the click")
+ok(status("Not bought: you keep"), "reserve: and reported")
+
+MOCKM.money = 100000; look()
+local conf, c = #MOCKM.confirms, MOCKM.cancels
+buyButton:Click()
+MOCKM.money = 99500                                    -- ... or between the click and the quote
+fire("COMMODITY_PRICE_UPDATED", 497, 994)
+eq(#MOCKM.confirms, conf, "reserve: a quote below it is not confirmed")
+eq(MOCKM.cancels, c + 1, "reserve: purchase cancelled")
+ok(status("Nothing bought: you keep"), "reserve: quote reported")
+
+MOCKM.money = 100000; look()
+buyButton:Click()
+fire("COMMODITY_PRICE_UPDATED", 497, 994)
+eq(#MOCKM.confirms, conf + 1, "reserve: exactly down to the reserve is allowed")
+wait(2)
+MOCKM.money = 99006
+buyButton:Click()
+eq(#MOCKM.confirms, conf + 1, "reserve: the confirm button respects it too")
+ok(H.buy == nil and status("Check your mail"), "reserve: asks to check the mail")
+H.Stop()
+
+H.SetItem(GEAR); H.SetMaxPrice(20000); H.SetReserve(86000); H.Remove(CLOTH)
+MOCKM.money = 100000
+watchButton:Click(); wait(1)
+fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = GEAR })
+eq(H.deal, nil, "reserve: an item dearer than the spare money is not offered")
+H.SetReserve(85000)
+fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = GEAR })
+eq(H.deal and H.deal.auctionID, 2, "reserve: offered when it fits")
+H.Stop(); H.SetReserve(0)
+MOCKM.money = money
+
+-- ===== a list of items ========================================================
+local LINEN, SILK, WOOL = 2589, 4306, 2592
+for _, id in ipairs({ LINEN, SILK, WOOL }) do MOCKM.commodity[id] = true end
+local function stock(id, price, qty)
+    MOCKM.commodityResults[id] = { { itemID = id, unitPrice = price, quantity = qty, numOwnerItems = 0, auctionID = 1 } }
+end
+local function got(id) fire("COMMODITY_SEARCH_RESULTS_UPDATED", id) end
+local function listText() return table.concat(H.List(), ",") end
+
+H.Stop()
+CheapBidsDB.hunt = { itemID = CLOTH, qty = 46, prices = { [CLOTH] = 500, [SILK] = 7 } }
+eq(listText(), tostring(CLOTH), "migrate: the one watched item becomes the list")
+eq(H.MaxQty(), 46, "migrate: its quantity kept")
+eq(H.MaxPrice(), 500, "migrate: its price kept")
+
+H.SetItem(LINEN)
+eq(H.MaxPrice(), 0, "list: a new item has no price")
+eq(H.MaxQty(), 200, "list: default quantity")
+H.SetMaxPrice(100); H.SetMaxQty(20)
+H.SetItem(SILK)
+eq(H.MaxPrice(), 7, "list: a remembered price comes back")
+H.SetMaxPrice(0)
+eq(listText(), CLOTH .. "," .. LINEN .. "," .. SILK, "list: in the order added")
+eq(H.MaxPrice(CLOTH), 500, "list: each item its own price")
+eq(H.MaxQty(CLOTH), 46, "list: and its own quantity")
+eq(H.MaxQty(LINEN), 20, "list: and its own quantity (2)")
+
+-- the watch goes round the items that have a price, at the same total pace
+local function sentIds(from)
+    local out = {}
+    for i = from + 1, #MOCKM.searches do out[#out + 1] = MOCKM.searches[i].itemID end
+    return out
+end
+stock(CLOTH, 900, 10); stock(LINEN, 300, 10); stock(SILK, 1, 10)
+local groupsAnswered = #(MOCKM.groups or {})
+local function answerGroup(ids)
+    local out = {}
+    for _, id in ipairs(ids) do
+        local r = MOCKM.commodityResults[id] and MOCKM.commodityResults[id][1]
+        if r then out[#out + 1] = { itemKey = { itemID = id }, minPrice = r.unitPrice, totalQuantity = r.quantity } end
+    end
+    MOCKM.browseResults = out
+    fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+end
+local function serve(seconds, seen)              -- the server answers every request at once
+    local s, r = #MOCKM.searches, #MOCKM.refreshes
+    groupsAnswered = #(MOCKM.groups or {})
+    for _ = 1, math.floor(seconds * 100 + 0.5) do
+        advance(0.01)
+        while s < #MOCKM.searches do s = s + 1; local id = MOCKM.searches[s].itemID; if seen then seen[#seen + 1] = id end; got(id) end
+        while r < #MOCKM.refreshes do r = r + 1; local id = MOCKM.refreshes[r]; if seen then seen[#seen + 1] = id end; got(id) end
+        while groupsAnswered < #(MOCKM.groups or {}) do
+            groupsAnswered = groupsAnswered + 1
+            if seen then seen[#seen + 1] = "all" end
+            answerGroup(MOCKM.groups[groupsAnswered])
+        end
+    end
+end
+local function tally(seen)
+    return setmetatable({}, { __call = nil, __index = function(_, key)
+        local n = 0
+        for _, v in ipairs(seen) do if v == key then n = n + 1 end end
+        return n
+    end })
+end
+local seen = {}
+H.SetItem(CLOTH)
+watchButton:Click()
+ok(status("Watching 2 items") and status("1 without"), "list: says what is watched: " .. H.status)
+serve(60, seen)
+local count = tally(seen)
+ok(#seen >= 85 and #seen <= 95, "list: one shared pace under the limit: " .. #seen)
+ok(count["all"] >= 70, "list: nearly every request checks the whole list: " .. count["all"] .. "/" .. #seen)
+eq(table.concat(MOCKM.groups[#MOCKM.groups], ","), CLOTH .. "," .. LINEN, "list: all priced items in one request")
+eq(count[SILK], 0, "list: the item without a price is not asked about")
+eq(count[LINEN], 0, "list: nothing cheap, no item read in full")
+ok(count[H.ItemID()] >= 3, "list: the selected item's price list is refreshed now and then: " .. count[H.ItemID()])
+eq(H.deal, nil, "list: nothing at either price")
+eq(H.OfferText(), "Watching: nothing at your prices yet.", "list: said so")
+
+-- one item's price never buys another
+stock(LINEN, 400, 10)                            -- under CLOTH's 500, over LINEN's 100
+serve(2)
+eq(H.deal, nil, "list: another item's price is not used")
+
+-- two items on sale: the button stays on the first one found
+stock(LINEN, 90, 1000); serve(2)
+eq(H.deal and H.deal.itemID, LINEN, "offer: the item that is on sale")
+eq(H.deal.qty, 20, "offer: its own quantity")
+ok(string.find(H.OfferText(), "Buy 20 x Item2589", 1, true), "offer: named: " .. H.OfferText())
+stock(CLOTH, 450, 1000); seen = {}; serve(10, seen)
+eq(H.deal.itemID, LINEN, "offer: does not jump to another item while it lasts")
+count = tally(seen)
+ok(count[LINEN] >= 5 and count["all"] >= 6, "offer: offered item re-read often, list still checked: "
+   .. count[LINEN] .. "/" .. count["all"])
+local starts = #MOCKM.starts
+serve(30)
+eq(#MOCKM.starts, starts, "list: deals on two items bought NOTHING without a click")
+
+-- one click, one purchase; the offer then moves on, but not under the same double click
+buyButton:Click()
+eq(#MOCKM.starts, starts + 1, "buy: one purchase")
+eq(MOCKM.starts[#MOCKM.starts].id, LINEN, "buy: of the item on the line")
+eq(MOCKM.starts[#MOCKM.starts].qty, 20, "buy: its quantity")
+H.Remove(LINEN)
+ok(H.buy and status("Wait for the purchase"), "buy: the item being bought cannot be removed")
+fire("COMMODITY_PRICE_UPDATED", 90, 1800)
+advance(0.45)
+fire("COMMODITY_PURCHASE_SUCCEEDED")
+got(CLOTH)
+eq(H.deal and H.deal.itemID, CLOTH, "next: the other item is offered")
+eq(buyButton:IsEnabled(), false, "next: just switched, not clickable yet")
+buyButton:Click()
+eq(#MOCKM.starts, starts + 1, "next: an immediate click buys nothing")
+advance(0.45); got(CLOTH)
+buyButton:Click()
+eq(#MOCKM.starts, starts + 2, "next: a moment later it does")
+eq(MOCKM.starts[#MOCKM.starts].id, CLOTH, "next: that item")
+eq(MOCKM.starts[#MOCKM.starts].qty, 46, "next: with its own quantity")
+fire("COMMODITY_PURCHASE_FAILED")
+
+-- removing and the list's limit
+_G.CheapBidsHuntItem2:Click()
+eq(H.ItemID(), LINEN, "rows: clicking one shows its settings")
+eq(_G.CheapBidsHuntQty:GetText(), "20", "rows: its quantity in the field")
+ok(H.watching, "rows: looking at an item does not stop the watch")
+_G.CheapBidsHuntItem2Remove:Click()
+eq(listText(), CLOTH .. "," .. SILK, "rows: x removes it")
+seen = {}; serve(3, seen)
+eq(tally(seen)[LINEN], 0, "rows: a removed item is not read")
+for _, id in ipairs(seen) do ok(id == CLOTH, "rows: one item left, it is read directly: " .. tostring(id)) end
+ok(H.deal == nil or H.deal.itemID == CLOTH, "rows: nor offered")
+H.Remove(CLOTH)
+ok(not H.watching and status("Nothing left"), "remove: nothing left to watch stops")
+
+-- ===== the combined request ===================================================
+for _, id in ipairs({ table.unpack(H.List()) }) do H.Remove(id) end
+local trio = { CLOTH, LINEN, WOOL }
+for _, id in ipairs(trio) do H.SetItem(id); H.SetMaxPrice(100); H.SetMaxQty(5) end
+H.SetItem(CLOTH)
+stock(CLOTH, 900, 10); stock(LINEN, 900, 10); stock(WOOL, 900, 10)
+watchButton:Click(); serve(2)
+eq(H.deal, nil, "group: nothing cheap")
+ok(MOCKM.saw("900c") or MOCKM.saw("CopperIcon"), "group: lowest prices shown")
+stock(WOOL, 80, 10)                              -- the third item drops
+seen = {}; serve(1.6, seen)
+eq(H.deal and H.deal.itemID, WOOL, "group: a drop is noticed and offered within a second or two")
+eq(H.deal and H.deal.total, 400, "group: priced from the item's full list")
+stock(WOOL, 900, 10)
+local before = #MOCKM.starts
+serve(1.6)
+eq(H.deal, nil, "group: the offer is withdrawn when the lowest price goes back up")
+serve(0.6); buyButton:Click()
+eq(#MOCKM.starts, before, "group: and cannot be bought")
+stock(WOOL, 80, 10); serve(1.6)
+eq(H.deal and H.deal.itemID, WOOL, "group: offered again when it drops again")
+local n = #MOCKM.groups
+for _ = 1, 500 do                                -- up to the next combined request
+    advance(0.01)
+    if #MOCKM.groups > n then break end
+    got(WOOL); got(CLOTH)
+end
+MOCKM.browseResults = {}
+local full = C_AuctionHouse.HasFullBrowseResults
+C_AuctionHouse.HasFullBrowseResults = function() return false end
+fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", {})
+eq(H.deal and H.deal.itemID, WOOL, "group: a partial answer does not drop what it leaves out")
+C_AuctionHouse.HasFullBrowseResults = full
+H.Stop()
+
+-- an item without a price: choosing it shows its prices, so a price can be picked
+H.SetItem(SILK); H.SetMaxPrice(0)
+stock(SILK, 55, 3)
+watchButton:Click(); seen = {}; serve(3, seen)
+ok(tally(seen)[SILK] >= 1, "unpriced: the chosen item's list is read")
+ok(H.deal == nil or H.deal.itemID ~= SILK, "unpriced: but never offered")
+eq(table.concat(MOCKM.groups[#MOCKM.groups], ","), CLOTH .. "," .. LINEN .. "," .. WOOL, "unpriced: not in the combined request")
+H.Stop(); H.Remove(SILK); H.SetItem(CLOTH)
+
+-- a drop is read at once, not at the next turn - and the pace stays under the limit
+stock(CLOTH, 900, 10); stock(LINEN, 900, 10); stock(WOOL, 900, 10)
+watchButton:Click(); serve(3)
+eq(H.deal, nil, "burst: nothing cheap to begin with")
+local function untilOffered(price)
+    stock(WOOL, price, 10)
+    local g, s2, r2 = #MOCKM.groups, #MOCKM.searches, #MOCKM.refreshes
+    local noticed
+    for _ = 1, 400 do
+        advance(0.01)
+        while s2 < #MOCKM.searches do s2 = s2 + 1; got(MOCKM.searches[s2].itemID) end
+        while r2 < #MOCKM.refreshes do r2 = r2 + 1; got(MOCKM.refreshes[r2]) end
+        while g < #MOCKM.groups do g = g + 1; noticed = noticed or GetTime(); answerGroup(MOCKM.groups[g]) end
+        if H.deal then return GetTime() - (noticed or GetTime()), noticed end
+    end
+end
+local lag, noticed = untilOffered(80)
+ok(noticed ~= nil and lag <= 0.05, "burst: offered as soon as the combined answer shows the drop: " .. tostring(lag))
+eq(H.deal and H.deal.itemID, WOOL, "burst: that item")
+eq(buyButton:IsEnabled(), true, "burst: the button is lit")
+local from, sent3 = GetTime(), {}
+for i = 1, 40 do                                  -- an item that keeps dropping and recovering
+    stock(WOOL, i % 2 == 0 and 80 or 900, 10)
+    serve(1.5, sent3)
+end
+local rate = #sent3 / (GetTime() - from) * 60
+ok(rate <= 95, "burst: still under the limit when prices keep flapping: " .. rate)
+stock(WOOL, 900, 10); H.Stop()
+
+-- gear the combined answer leaves out is read by itself
+for _, id in ipairs({ table.unpack(H.List()) }) do H.Remove(id) end
+H.SetItem(CLOTH); H.SetMaxPrice(100); H.SetItem(GEAR); H.SetMaxPrice(20000); H.SetItem(CLOTH)
+stock(CLOTH, 900, 10)
+watchButton:Click()
+local gearReads, s1, r1, g1 = 0, 0, 0, 0
+s1, r1, g1 = #MOCKM.searches - 1, #MOCKM.refreshes, #(MOCKM.groups or {})
+for _ = 1, 600 do
+    advance(0.01)
+    local asked = {}
+    while s1 < #MOCKM.searches do s1 = s1 + 1; asked[#asked + 1] = MOCKM.searches[s1].itemID end
+    while r1 < #MOCKM.refreshes do r1 = r1 + 1; asked[#asked + 1] = MOCKM.refreshes[r1] end
+    for _, id in ipairs(asked) do
+        if id == GEAR then gearReads = gearReads + 1; fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = GEAR })
+        else got(id) end
+    end
+    while g1 < #MOCKM.groups do g1 = g1 + 1; answerGroup(MOCKM.groups[g1]) end
+end
+ok(gearReads >= 3, "gear: read by itself when the combined answer leaves it out: " .. gearReads)
+eq(H.deal and H.deal.itemID, GEAR, "gear: and offered")
+H.Stop()
+for _, id in ipairs({ table.unpack(H.List()) }) do H.Remove(id) end
+for _, id in ipairs({ CLOTH, LINEN, WOOL }) do H.SetItem(id); H.SetMaxPrice(100) end
+H.SetItem(CLOTH); stock(CLOTH, 900, 10); stock(LINEN, 900, 10); stock(WOOL, 900, 10)
+
+-- no answer to the combined request: one by one, and say so
+watchButton:Click()
+local sentGroups = #MOCKM.groups
+wait(12)                                          -- nobody answers
+eq(#MOCKM.groups, sentGroups + 2, "fallback: given up after two unanswered requests")
+ok(CheapBidsDB.huntLog[#CheapBidsDB.huntLog] ~= nil, "fallback: logged")
+stock(LINEN, 70, 10)
+local s0, r0 = #MOCKM.searches, #MOCKM.refreshes
+groupsAnswered = #MOCKM.groups
+serve(4)
+ok(#MOCKM.searches + #MOCKM.refreshes > s0 + r0 + 3, "fallback: items read one by one")
+eq(H.deal and H.deal.itemID, LINEN, "fallback: still finds the deal")
+eq(#MOCKM.groups, sentGroups + 2, "fallback: no more combined requests")
+H.Stop()
+watchButton:Click(); serve(6)
+ok(#MOCKM.groups > sentGroups + 2, "fallback: a new start tries the combined request again")
+H.Stop()
+for id = 1001, 1022 do H.SetItem(id) end
+eq(#H.List(), 20, "limit: twenty items")
+ok(status("full"), "limit: said so")
+for _, id in ipairs({ table.unpack(H.List()) }) do H.Remove(id) end
+eq(#H.List(), 0, "limit: list emptied")
+eq(H.ItemID(), nil, "empty: nothing selected")
+ok(MOCKM.saw("The list is empty."), "empty: shown")
+watchButton:Click()
+ok(not H.watching and status("Choose an item"), "empty: start refused")
+
+-- ===== twenty items: scrolling ================================================
+local wheel = _G.CheapBidsHuntList:GetScript("OnMouseWheel")
+local function rowName(i) return _G["CheapBidsHuntItem" .. i].name:GetText() end
+for id = 2001, 2010 do H.SetItem(id); H.SetMaxPrice(100) end
+eq(rowName(1), "Item2001", "scroll: ten fit without scrolling")
+ok(_G.CheapBidsHuntItem11 == nil, "scroll: only ten rows exist")
+H.SetItem(2011)
+eq(rowName(10), "Item2011", "scroll: a new item is scrolled into view")
+for id = 2012, 2020 do H.SetItem(id) end
+for id = 2011, 2020 do H.SetItem(id); H.SetMaxPrice(100) end
+ok(MOCKM.saw("Watch list 11-20 of 20"), "scroll: the title says what is shown")
+for _ = 1, 20 do wheel(nil, 1) end
+eq(rowName(1), "Item2001", "scroll: wheel up stops at the top")
+wheel(nil, -1)
+eq(rowName(1), "Item2003", "scroll: wheel down moves")
+_G.CheapBidsHuntItem1:Click()
+eq(H.ItemID(), 2003, "scroll: a click picks the item shown in that row")
+eq(rowName(1), "Item2003", "scroll: picking a visible row does not jump")
+_G.CheapBidsHuntItem2Remove:Click()
+ok(rowName(2) == "Item2005" and #H.List() == 19, "scroll: x removes the item shown in that row")
+for _ = 1, 20 do wheel(nil, -1) end
+eq(rowName(10), "Item2020", "scroll: wheel down stops at the end")
+for id = 2001, 2020 do MOCKM.commodity[id] = true; stock(id, 900, 10) end
+H.SetItem(2004); H.SetMaxPrice(100)
+watchButton:Click()
+local twenty = {}
+serve(30, twenty)
+eq(#MOCKM.groups[#MOCKM.groups], 20, "twenty: all in one request")
+ok(tally(twenty)["all"] / 30 > 1.3, "twenty: the list is checked as often as a short one: " .. tally(twenty)["all"])
+stock(2017, 80, 10); serve(1.6)
+eq(H.deal and H.deal.itemID, 2017, "twenty: a drop far down the list is offered just as fast")
+H.Stop()
+for _, id in ipairs({ table.unpack(H.List()) }) do H.Remove(id) end
+eq(rowName(1), "The list is empty.", "scroll: back to the top when emptied")
+
+-- ===== hovering the icon shows the item ======================================
+local tip = { shown = false }
+GameTooltip = { SetOwner = function(_, owner) tip.owner = owner end,
+                SetHyperlink = function(_, link) tip.link = link end,
+                Show = function() tip.shown = true end, Hide = function() tip.shown = false end }
+local slot = _G.CheapBidsHuntSlot
+slot:GetScript("OnEnter")(slot)
+eq(tip.shown, false, "tooltip: nothing without an item")
+H.SetItem(CLOTH)
+slot:GetScript("OnEnter")(slot)
+ok(tip.shown and tip.owner == slot, "tooltip: shown at the icon")
+eq(tip.link, "item:14047", "tooltip: of the chosen item")
+slot:GetScript("OnLeave")(slot)
+eq(tip.shown, false, "tooltip: hidden on leaving")
 
 eq(#MOCKM.errors, 0, "no errors from events or timers")
 

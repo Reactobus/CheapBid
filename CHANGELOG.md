@@ -1,3 +1,12 @@
+# v2.4.0
+
+WoW Forever only:
+
+- CB Hunt now watches up to 20 items, each with its own max price and quantity. They share one `start` and one `buy` button, and one click still makes one purchase.
+- One request checks the lowest price of the whole list, so a long list is checked about as often as a single item. While something on it is cheap, that drops to about every 1.3 seconds.
+- New `Keep in bags` field. No purchase takes your money below that amount.
+- Hovering the item icon shows the item's tooltip.
+
 # v2.3.0
 
 WoW Forever only:

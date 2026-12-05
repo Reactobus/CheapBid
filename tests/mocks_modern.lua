@@ -196,6 +196,14 @@ C_AuctionHouse = {
     CancelCommoditiesPurchase = function() MOCKM.cancels = MOCKM.cancels + 1 end,
     SendBrowseQuery = function(q) MOCKM.browses[#MOCKM.browses + 1] = q end,
     GetBrowseResults = function() return MOCKM.browseResults end,
+    SearchForItemKeys = function(keys, sorts)
+        assert(type(keys) == "table" and type(sorts) == "table", "SearchForItemKeys(itemKeys, sorts)")
+        local ids = {}
+        for i, k in ipairs(keys) do ids[i] = k.itemID end
+        MOCKM.groups = MOCKM.groups or {}
+        MOCKM.groups[#MOCKM.groups + 1] = ids
+    end,
+    HasFullBrowseResults = function() return true end,
 }
 
 function GetMoney() return MOCKM.money end

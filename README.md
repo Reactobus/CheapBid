@@ -40,13 +40,17 @@ Other buttons:
 
 ## CB Hunt (WoW Forever only)
 
-For catching underpriced listings of one item:
+For catching underpriced listings of up to 20 items:
 
-1. Open the **CB Hunt** tab. Drag the item onto the square, or type its name and press `find`.
-2. Set the most you will pay for one, and the most you want to buy in one click.
-3. Press `start`. The list refreshes by itself; rows at or below your price turn green.
-4. `buy` lights up when there is something at your price; the line under it says what a click buys.
-   One click buys once, and never above your price.
+1. Open the **CB Hunt** tab. Add items by dragging them onto the square, or type a name and press `find`.
+2. For each item, click its row and set the most you will pay for one and the most to buy in one click.
+   `Keep in bags` is the gold that stays with you: no purchase takes your money below it.
+3. Press `start`. One request checks the lowest price of the whole list; a row turns green when it is on sale at your price.
+4. `buy` lights up when there is something to buy; the line under it says which item, how many and
+   for how much. One click buys that once, never above your price. `x` takes an item off the list, and the mouse wheel scrolls it when there are more than 10.
+
+With several items the whole list is checked about every 0.7 seconds, or every 1.3 while something
+on it is cheap enough to be read in full.
 
 Nothing is bought without a click: the game requires one, and CheapBids is not a bot.
 To use a key instead of the mouse, bind a macro with `/click CheapBidsHuntBuy`.

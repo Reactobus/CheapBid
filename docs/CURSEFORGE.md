@@ -72,7 +72,7 @@ The same download works on WoW Forever, which has the new auction house. Only it
 
 ## CB Hunt (WoW Forever only)
 
-A second tab for catching cheap listings of one item, such as cloth or ore. Drag the item in or search for it by name, set your top price per unit and how many to take per purchase, then press `start`. The list refreshes about 90 times a minute (Blizzard allows 100 searches), and rows at or below your price turn green. You press `buy` yourself. One click is one purchase, never above your price.
+A second tab for catching cheap listings, such as cloth or ore. Keep a list of up to 20 items, each with its own top price per unit and quantity per purchase, then press `start`. One request checks the lowest price of the whole list at once, at about 90 requests a minute (Blizzard allows 100 searches). A row turns green when it is on sale at your price. You press `buy` yourself: one click is one purchase of the item named under the button, never above your price. `Keep in bags` sets the gold a purchase must leave you with.
 
 ## What it does
 
